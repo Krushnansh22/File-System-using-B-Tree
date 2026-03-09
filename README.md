@@ -2,6 +2,8 @@
 
 > A cross-platform desktop application that simulates an OS-level file-system
 > directory manager using a self-implemented B+ Tree as its sole indexing structure.
+> Features a native Win32 GUI with a **graphical GDI-rendered B+ Tree visualiser**,
+> persistent storage, and a full-featured REPL CLI.
 
 ---
 
@@ -9,11 +11,13 @@
 
 | Feature | Detail |
 |---|---|
-| **B+ Tree** | Fully templated `BPTree<Key, Value, Order>`, header-only, ~600 LOC |
-| **Dual interface** | Native-OS GUI (GTK3 on Linux, Win32 on Windows) + REPL CLI |
-| **Zero dependencies** | C++17 stdlib only; GUI uses OS-bundled APIs |
-| **11 commands** | `mkdir`, `cd`, `rmdir`, `add_file`, `del_file`, `search`, `list`, `range`, `show_tree`, `dirs`, `help` |
-| **Test suite** | 20+ tests, including 10 k / 100 k stress tests |
+| **B+ Tree** | Fully templated `BPTree<Key, Value, Order>`, header-only |
+| **Graphical tree visualiser** | GDI double-buffered canvas — nodes as rounded rectangles, colour-coded internal vs leaf, bezier leaf-chain arrows, scrollable |
+| **Dual interface** | Native Win32 GUI + full REPL CLI |
+| **Persistent storage** | Auto-saves to `smartfs.dat` on every mutation and on close; auto-loads on startup |
+| **Zero dependencies** | C++17 stdlib only; GUI uses Win32 + GDI (OS-bundled) |
+| **12 CLI commands** | `mkdir`, `cd`, `rmdir`, `add_file`, `del_file`, `search`, `list`, `range`, `show_tree`, `dirs`, `save`, `help` |
+| **26-test suite** | Unit tests + 10 k stress test |
 
 ---
 
@@ -35,105 +39,221 @@ With Order = 4, the tree height never exceeds log₄(n). For 100,000 files, heig
 
 ```
 smartfs/
-├── CMakeLists.txt          # Single-step cross-platform build
+├── CMakeLists.txt
+├── README.md
 ├── include/
-│   ├── bptree.hpp          # B+ Tree template (header-only)
+│   ├── bptree.hpp          # B+ Tree template — includes get_viz_data() for GUI
 │   ├── directory.hpp       # FileEntry struct
-│   └── fs_engine.hpp       # Facade: directories + operations
+│   └── fs_engine.hpp       # Facade: directories, operations, save/load
 ├── src/
-│   ├── main.cpp            # Entry point; dispatches GUI or CLI
+│   ├── main.cpp            # Entry point; dispatches --cli flag or GUI
 │   ├── cli/
-│   │   └── repl.cpp        # REPL with all 11 commands
+│   │   └── repl.cpp        # REPL with 12 commands + ANSI colour
 │   └── gui/
 │       ├── gtk_window.cpp  # GTK3 GUI (Linux)
-│       └── win32_window.cpp# Win32 GUI (Windows)
+│       └── win32_window.cpp# Win32 GUI + GDI tree canvas (Windows)
 └── tests/
-    └── tree_tests.cpp      # 20+ unit + stress tests
+    └── tree_tests.cpp      # 26 unit + stress tests
 ```
 
 ---
 
 ## Prerequisites
 
-| Tool | Version | Purpose |
+| Tool | Minimum version | Notes |
 |---|---|---|
-| CMake | 3.15+ | Build system |
-| GCC / Clang / MSVC | GCC 9+ / Clang 10+ / MSVC 19.29+ | C++17 compiler |
-| `libgtk-3-dev` | 3.24+ | GUI on Linux |
-| Windows SDK | Bundled | GUI on Windows |
-| Xcode CLI Tools | Latest | CLI on macOS |
+| CMake | 3.15 | |
+| GCC (MinGW) | 9 / 15 | Any C++17 compiler works |
+| Windows SDK | Bundled with MSYS2/MinGW | Win32 + GDI — no install needed |
 
-CLI-only builds require only CMake + any C++17 compiler.
+CLI-only builds require only CMake + any C++17 compiler. No third-party libraries are needed on any platform.
 
 ---
 
-## Build & Run
+## Build & Run — Windows (MSYS2 MinGW64) ✅ Verified
 
-### Linux (GUI)
+This is the confirmed working environment. Open the **MSYS2 MinGW64** shell (not MSYS2 MSYS, not PowerShell).
 
-```bash
-# Install GTK3 (Ubuntu/Debian)
-sudo apt install libgtk-3-dev
-
-git clone https://github.com/your-org/smartfs.git
-cd smartfs
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
-
-./build/smartfs          # launches GTK3 GUI
-./build/smartfs --cli    # launches CLI REPL
-```
-
-### Linux / macOS (CLI only — no GTK needed)
+### GUI + CLI build
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DSMARTFS_CLI_ONLY=ON
-cmake --build build -j$(nproc)
-./build/smartfs --cli
+cd /d/Course_Projects/ADS_FS       # or wherever your project lives
+
+# Clean any previous build
+rm -rf build/
+
+# Configure
+cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release
+
+# Build
+cmake --build build
+
+# Run GUI
+./build/smartfs.exe
+
+# Run CLI
+./build/smartfs.exe --cli
 ```
+
+### CLI-only build (faster, no Win32 GUI)
+
 ```bash
 rm -rf build/
-cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release -DSMARTFS_CLI_ONLY=ON
 cmake --build build
-./build/smartfs.exe        # GUI
-./build/smartfs.exe --cli  # CLI
+./build/smartfs.exe --cli
 ```
 
-### Windows (Developer Command Prompt)
+### Direct g++ build (no CMake required)
 
-```cmd
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-.\build\Release\smartfs.exe           :: GUI
-.\build\Release\smartfs.exe --cli     :: CLI
+```bash
+# GUI build
+g++ -std=c++17 -O2 -DSMARTFS_TREE_ORDER=4 \
+    -Iinclude \
+    src/main.cpp src/cli/repl.cpp src/gui/win32_window.cpp \
+    -lcomctl32 -lcomdlg32 \
+    -o smartfs.exe
+
+./smartfs.exe        # GUI
+./smartfs.exe --cli  # CLI
+
+# CLI-only build
+g++ -std=c++17 -O2 -DSMARTFS_CLI_ONLY -DSMARTFS_TREE_ORDER=4 \
+    -Iinclude \
+    src/main.cpp src/cli/repl.cpp \
+    -o smartfs.exe
+
+./smartfs.exe --cli
 ```
 
 ### Run Tests
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DSMARTFS_ENABLE_TESTS=ON
-cmake --build build -j$(nproc) --target smartfs_tests
-./build/smartfs_tests
+g++ -std=c++17 -O2 -DSMARTFS_CLI_ONLY -DSMARTFS_TREE_ORDER=4 \
+    -Iinclude tests/tree_tests.cpp -o tests.exe
+
+./tests.exe
 ```
 
 Expected output:
 ```
 SmartFS B+ Tree Test Suite
 ==========================
+[PASS] Empty tree search returns null
+[PASS] Single insert and search
 ...
+Results: 26 passed, 0 failed, 26 total
 ALL TESTS PASSED ✓
+```
+
+Or via CMake:
+```bash
+rm -rf build/
+cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release \
+      -DSMARTFS_CLI_ONLY=ON -DSMARTFS_ENABLE_TESTS=ON
+cmake --build build
+./build/smartfs_tests.exe
 ```
 
 ---
 
-## CMake Options
+## Build & Run — Linux
+
+```bash
+# GUI (GTK3)
+sudo apt install libgtk-3-dev      # Ubuntu/Debian
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
+./build/smartfs          # GTK3 GUI
+./build/smartfs --cli    # CLI
+
+# CLI only (no GTK needed)
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DSMARTFS_CLI_ONLY=ON
+cmake --build build -j$(nproc)
+./build/smartfs --cli
+```
+
+---
+
+## CMake Options Reference
 
 | Option | Default | Effect |
 |---|---|---|
-| `-DSMARTFS_CLI_ONLY=ON` | OFF | Strip GUI; CLI REPL only |
-| `-DSMARTFS_TREE_ORDER=6` | 4 | Change B+ Tree order at compile time |
-| `-DSMARTFS_ENABLE_TESTS=ON` | OFF | Build `smartfs_tests` binary |
-| `-DCMAKE_BUILD_TYPE=Debug` | Release | Enable assertions + UBSan/ASan |
+| `-DSMARTFS_CLI_ONLY=ON` | OFF | Strip GUI — CLI REPL only; no Win32/GTK dependency |
+| `-DSMARTFS_TREE_ORDER=N` | 4 | Set B+ Tree order at compile time (min 2) |
+| `-DSMARTFS_ENABLE_TESTS=ON` | OFF | Also build the `smartfs_tests` binary |
+| `-DCMAKE_BUILD_TYPE=Debug` | Release | Enable assertions; Debug info |
+
+---
+
+## Persistent Storage
+
+SmartFS automatically saves and loads state from **`smartfs.dat`** in the working directory.
+
+| Event | Action |
+|---|---|
+| App startup | Loads `smartfs.dat` if it exists; otherwise initialises with a fresh `root` directory |
+| Any mutation (GUI or CLI) | Auto-saves immediately |
+| Window close / quit | Auto-saves |
+| GUI "Save" button | Force-saves with confirmation |
+| CLI `save` command | Force-saves with confirmation |
+
+The save file is a compact binary format (magic header `SMFT` + version + all directories and file entries). It is **not portable across endianness** but is forward-compatible with version checks.
+
+To reset all data, delete `smartfs.dat`:
+```bash
+rm smartfs.dat
+```
+
+---
+
+## GUI Overview
+
+### Layout
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  [Create Dir] [Add File] [Del File] [Search] [Range] [Tree View] │  ← Toolbar
+│  [Remove Dir] [Save]                                             │
+├────────────┬──────────────────┬───────────────────────────────────┤
+│ Directories│ Files            │ Metadata / Search Results         │  ← Top panels
+│ (listbox)  │ (listbox)        │ (read-only edit)                  │
+├────────────┴──────────────────┴───────────────────────────────────┤
+│                                                                   │
+│           B+ Tree Graphical Visualiser                            │  ← Canvas
+│           (scrollable, double-buffered GDI)                      │
+│                                                                   │
+├───────────────────────────────────────────────────────────────────┤
+│  Status bar                                                       │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+### Tree Visualiser
+
+The canvas renders the B+ Tree of the **active directory** using GDI:
+
+| Element | Appearance |
+|---|---|
+| Internal nodes | Blue rounded rectangles — keys separated by dividers |
+| Leaf nodes | Green rounded rectangles — file names separated by dividers |
+| Parent → child edges | Grey arrows pointing downward |
+| Leaf → leaf links | Orange bezier arrows (the B+ linked list) |
+| Level labels | `Root`, `L1`, `L2` … `Leaf` on the left margin |
+| Empty tree | Centred placeholder message |
+
+**Navigation:** scroll with the mouse wheel (vertical), Shift + wheel (horizontal), or the scrollbars.
+
+The visualiser updates automatically after every insert, delete, or directory switch.
+
+### Mouse / Keyboard Actions
+
+| Action | Effect |
+|---|---|
+| Single-click a file | Shows full metadata in the right panel |
+| Double-click a directory | Switches active directory (cd) |
+| Mouse wheel | Scroll tree vertically |
+| Shift + mouse wheel | Scroll tree horizontally |
+| Tab | Cycle keyboard focus between controls |
 
 ---
 
@@ -141,44 +261,38 @@ ALL TESTS PASSED ✓
 
 ```
 SmartFS v1.0 (B+ Tree order=4)
-> mkdir Documents        # Create directory
-> cd Documents           # Switch directory
-> add_file report.pdf    # Add file (0-byte default)
-> add_file data.csv 4096 # Add file with size
-> search report.pdf      # O(log n) lookup
-> list                   # Sorted file listing
-> range a m              # Files in [a, m]
-> show_tree              # Print B+ Tree structure
-> dirs                   # List all directories
-> rmdir OldDir           # Remove directory
-> help                   # Command reference
-> quit                   # Exit
+Type 'help' for commands.
+
+smartfs:root> mkdir Documents        # Create a directory
+smartfs:root> cd Documents           # Switch active directory (auto-creates if missing)
+smartfs:Documents> add_file report.pdf      # Add file (0-byte)
+smartfs:Documents> add_file data.csv 4096  # Add file with size in bytes
+smartfs:Documents> search report.pdf       # O(log n) lookup — prints metadata
+smartfs:Documents> list                    # Sorted listing of all files
+smartfs:Documents> range a m               # All files with names in [a, m]
+smartfs:Documents> show_tree               # ASCII B+ Tree dump
+smartfs:Documents> dirs                    # List all directories
+smartfs:Documents> rmdir OldDir            # Remove a directory (cannot remove active)
+smartfs:Documents> save                    # Manually force-save to smartfs.dat
+smartfs:Documents> help                    # Full command reference
+smartfs:Documents> quit                    # Exit (also auto-saves)
 ```
 
 ---
 
-## Design Decisions & Assumptions
+## Design Decisions
 
-1. **`add_file` accepts optional size** — `add_file name [size_bytes]`; defaults to 0 bytes.
-2. **`cd` to non-existent directory auto-creates it** — consistent with shell behaviour.
-3. **Timestamps** use `std::chrono` + `strftime` in ISO-8601 UTC format.
-4. **macOS GUI** — GTK3 (via Homebrew `brew install gtk+3`) is used on macOS; native Cocoa integration is an extension item. macOS users can always build with `-DSMARTFS_CLI_ONLY=ON`.
-5. **Tree visualization** — rendered as ASCII text in a monospace text widget (scrollable). No separate canvas widget is used, keeping zero-dependency philosophy.
-6. **Active directory cannot be deleted** — `rmdir` returns false and prints an error.
-7. **Duplicate insert** — updates the existing value in-place (no size increase).
-8. **B+ Tree split** — middle key is promoted upward; copy-up semantics for leaf splits, push-up for internal splits.
-
----
-
-## Non-Functional Targets
-
-| Requirement | Target | Notes |
+| # | Decision | Rationale |
 |---|---|---|
-| 10,000 inserts | < 50 ms | Verified in stress test |
-| 100,000 entries | No degradation | Verified in stress test |
-| Binary size (CLI) | < 300 KB stripped | Release build |
-| Startup time | < 200 ms | No IO on startup |
-| Warnings | Zero at -Wall -Wextra | All platforms |
+| 1 | `add_file name [bytes]` — size defaults to 0 | Spec says optional |
+| 2 | `cd` to non-existent dir auto-creates it | Consistent with shell behaviour |
+| 3 | Timestamps in ISO-8601 UTC | Unambiguous, sortable |
+| 4 | Active directory cannot be deleted | Prevents invalid state |
+| 5 | Duplicate insert updates value in-place | No silent size inflation |
+| 6 | Copy-up for leaf splits, push-up for internal splits | Standard B+ Tree semantics |
+| 7 | GDI canvas uses double-buffering | Eliminates flicker on resize and scroll |
+| 8 | `get_viz_data()` returns a plain `VizTree` struct | Decouples rendering from tree internals; GUI never touches private node pointers |
+| 9 | Binary flat-file persistence | Zero dependencies; fast; trivially inspectable with a hex editor |
 
 ---
 
