@@ -91,6 +91,13 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DSMARTFS_CLI_ONLY=ON
 cmake --build build -j$(nproc)
 ./build/smartfs --cli
 ```
+```bash
+rm -rf build/
+cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/smartfs.exe        # GUI
+./build/smartfs.exe --cli  # CLI
+```
 
 ### Windows (Developer Command Prompt)
 

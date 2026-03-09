@@ -63,6 +63,7 @@ static void print_help() {
         << "  " << cyan("range  <lo> <hi>")         << "       Range query [lo, hi]\n"
         << "  " << cyan("show_tree")                << "             Print B+ Tree structure\n"
         << "  " << cyan("dirs")                     << "                  List all directories\n"
+        << "  " << cyan("save")                     << "                  Save data to disk now\n"
         << "  " << cyan("help")                     << "                  Show this help\n"
         << "  " << cyan("quit / exit")              << "            Exit SmartFS\n";
 }
@@ -116,10 +117,12 @@ void run_repl() {
                 std::cerr << red("Error: mkdir requires a directory name.\n");
                 continue;
             }
-            if (eng.mkdir(tokens[1]))
+            if (eng.mkdir(tokens[1])) {
                 std::cout << "Directory '" << tokens[1] << "' created.\n";
-            else
+                eng.save();
+            } else {
                 std::cerr << red("Error: directory '" + tokens[1] + "' already exists.\n");
+            }
         }
 
         // ── cd <name> ────────────────────────────────────────────────── //
@@ -133,8 +136,10 @@ void run_repl() {
                 eng.mkdir(tokens[1]);
                 eng.cd(tokens[1]);
                 std::cout << "Directory '" << tokens[1] << "' created and selected.\n";
+                eng.save();
             } else {
                 std::cout << "Switched to '" << tokens[1] << "'.\n";
+                eng.save();
             }
         }
 
@@ -144,11 +149,13 @@ void run_repl() {
                 std::cerr << red("Error: rmdir requires a directory name.\n");
                 continue;
             }
-            if (eng.rmdir(tokens[1]))
+            if (eng.rmdir(tokens[1])) {
                 std::cout << "Directory '" << tokens[1] << "' removed.\n";
-            else
+                eng.save();
+            } else {
                 std::cerr << red("Error: cannot remove '" + tokens[1] +
                                  "' (not found or is active directory).\n");
+            }
         }
 
         // ── add_file <name> [bytes] ───────────────────────────────────── //
@@ -173,6 +180,7 @@ void run_repl() {
                           << " [uid=" << e.uid
                           << ", " << e.size_bytes << " bytes"
                           << ", created " << e.created_at << "]\n";
+                eng.save();
             }
         }
 
@@ -182,10 +190,12 @@ void run_repl() {
                 std::cerr << red("Error: del_file requires a filename.\n");
                 continue;
             }
-            if (eng.del_file(tokens[1]))
+            if (eng.del_file(tokens[1])) {
                 std::cout << "Deleted: " << tokens[1] << "\n";
-            else
+                eng.save();
+            } else {
                 std::cerr << red("Error: file '" + tokens[1] + "' not found.\n");
+            }
         }
 
         // ── search <name> ─────────────────────────────────────────────── //
@@ -246,6 +256,14 @@ void run_repl() {
             for (auto& d : dirs) {
                 std::cout << "  " << (d == eng.active_dir() ? "> " : "  ") << d << "\n";
             }
+        }
+
+        // ── save ──────────────────────────────────────────────────────── //
+        else if (cmd == "save") {
+            if (eng.save())
+                std::cout << green("Saved") << " to " << FSEngine::SAVE_FILE << "\n";
+            else
+                std::cerr << red("Error: could not save to disk.\n");
         }
 
         // ── unknown command ───────────────────────────────────────────── //
